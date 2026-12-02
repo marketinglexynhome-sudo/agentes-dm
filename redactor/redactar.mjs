@@ -4,7 +4,7 @@
 // Variables: TRABAJO_ID, CLIENTA, VIGILANTE_URL, CLAVE_MOTOR y CLAUDE_CODE_OAUTH_TOKEN (la sesión de Claude).
 // Para probar sin vigilante: node redactor/redactar.mjs --clienta minegocio --entrada archivo.txt
 
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,9 @@ export function armarPrompt(clienta) {
   const propio = readFileSync(join(raiz, 'clientas', clienta, 'prompt.md'), 'utf8');
   const base = cfg.prompt_base ? readFileSync(join(raiz, 'clientas', cfg.prompt_base, 'prompt.md'), 'utf8').trim() + '\n\n' : '';
   const contrato = readFileSync(join(raiz, 'redactor', 'contrato.md'), 'utf8');
-  return `${base}${propio.trim()}\n\n${contrato.trim()}\n`;
+  const rutaCatalogo = join(raiz, 'clientas', clienta, 'catalogo.md');
+  const catalogo = existsSync(rutaCatalogo) ? readFileSync(rutaCatalogo, 'utf8').trim() + '\n\n' : '';
+  return `${base}${propio.trim()}\n\n${catalogo}${contrato.trim()}\n`;
 }
 
 const TIPOS_IMAGEN = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };

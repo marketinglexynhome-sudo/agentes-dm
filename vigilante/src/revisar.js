@@ -22,12 +22,27 @@ export function separar(borrador) {
   return { mensajes, marca };
 }
 
+// Saca las líneas [FOTO: código] de cada mensaje. Devuelve [{ texto, fotos: [código…] }].
+export function sacarFotos(mensajes) {
+  return mensajes.map((m) => {
+    const fotos = [];
+    const texto = m.replace(/^[ \t]*\[FOTO:\s*([^\]]+)\][ \t]*$/gim, (_, c) => { fotos.push(c.trim()); return ''; })
+      .replace(/\n{3,}/g, '\n\n').trim();
+    return { texto, fotos };
+  });
+}
+
 export function revisar(borrador, cfg) {
   const problemas = [];
-  const { mensajes, marca } = separar(borrador);
+  const { mensajes: crudos, marca } = separar(borrador);
+  const partes = sacarFotos(crudos);
+  const mensajes = partes.map((p) => p.texto);
   const todo = mensajes.join('\n');
+  const codigos = partes.flatMap((p) => p.fotos);
+  if (codigos.length > 3) problemas.push(`${codigos.length} fotos (máximo 3 por turno)`);
+  for (const c of codigos) if (!cfg.fotos || !cfg.fotos[c]) problemas.push(`foto de un código sin foto real o que no existe: ${c}`);
 
-  if (!mensajes.length && !marca) problemas.push('respuesta vacía');
+  if (!mensajes.some(Boolean) && !codigos.length && !marca) problemas.push('respuesta vacía');
   const agenda = leerMarca(marca, cfg);
   if (agenda && agenda.error) problemas.push(agenda.error);
   if (agenda && !agenda.error && !mensajes.length) problemas.push('agenda sin mensaje de confirmación');
@@ -51,5 +66,5 @@ export function revisar(borrador, cfg) {
     if (!montosPermitidos.has(limpio)) problemas.push(`monto que no está en el prompt: ${monto}`);
   }
 
-  return { mensajes, marca, problemas, agenda: agenda && !agenda.error ? agenda : null };
+  return { mensajes, partes, marca, problemas, agenda: agenda && !agenda.error ? agenda : null };
 }

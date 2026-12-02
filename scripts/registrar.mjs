@@ -17,6 +17,10 @@ for (const id of readdirSync(carpeta).sort()) {
   if (cfg.id !== id) throw new Error(`clientas/${id}/config.json dice id "${cfg.id}": tiene que ser "${id}"`);
   let prompt = readFileSync(rutaPrompt, 'utf8');
   if (cfg.prompt_base) prompt = readFileSync(join(carpeta, cfg.prompt_base, 'prompt.md'), 'utf8') + '\n' + prompt;
+  const rutaCatalogo = join(carpeta, id, 'catalogo.md');
+  if (existsSync(rutaCatalogo)) prompt += '\n' + readFileSync(rutaCatalogo, 'utf8');
+  const rutaFotos = join(carpeta, id, 'fotos.json');
+  if (existsSync(rutaFotos)) cfg.fotos = JSON.parse(readFileSync(rutaFotos, 'utf8'));
   if (/\{\{/.test(prompt)) throw new Error(`clientas/${id}/prompt.md todavía tiene {{espacios por llenar}}`);
   // Montos que el bot puede escribir: los que aparecen en su prompt.
   cfg.montos_permitidos = [...new Set((prompt.match(/\$\s?\d[\d.,]*/g) || []).map((m) => m.replace(/[^\d]/g, '')))];

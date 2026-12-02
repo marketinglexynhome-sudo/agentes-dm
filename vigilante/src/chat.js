@@ -28,7 +28,8 @@ function sinRepetidos(msgs) {
 
 // quien: persona | automatico | bot | equipo
 // automaticos: textos fijos que manda solo el teléfono de la clienta (el saludo de WhatsApp Business).
-export function clasificar(msgs, textosBot, automaticos = []) {
+// fotosBot: horas (ms) en que el bot envió una foto sin texto; esas salidas cuentan como del bot.
+export function clasificar(msgs, textosBot, automaticos = [], fotosBot = []) {
   const bot = new Set(textosBot.map(normalizar));
   const auto = automaticos.map(normalizar);
   return sinRepetidos(msgs).map((m) => {
@@ -37,6 +38,7 @@ export function clasificar(msgs, textosBot, automaticos = []) {
     else if (m.source === 'workflow') quien = 'automatico';
     else if (auto.some((a) => a && normalizar(m.body).includes(a))) quien = 'automatico';
     else if (bot.has(normalizar(m.body))) quien = 'bot';
+    else if (!normalizar(m.body) && (m.attachments || []).length && fotosBot.some((t) => Math.abs(Date.parse(m.dateAdded) - t) < 3 * 60000)) quien = 'bot';
     else quien = 'equipo';
     return { id: m.id, fecha: Date.parse(m.dateAdded), quien, texto: (m.body || '').trim(), adjuntos: m.attachments || [], conUsuario: !!m.userId };
   });

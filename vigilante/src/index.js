@@ -141,15 +141,23 @@ function nombreDe(c) {
   return c.fullName || c.contactName || c.id;
 }
 
+const MARCA_FOTO = '[foto enviada] ';
+
 async function textosDelBot(env, cfg, convId, ahora) {
   const { results } = await env.DB.prepare('SELECT texto FROM enviados WHERE clienta = ? AND conv_id = ? AND fecha > ?')
     .bind(cfg.id, convId, ahora - 7 * 24 * HORA).all();
-  return results.map((x) => x.texto);
+  return results.map((x) => x.texto).filter((x) => !x.startsWith(MARCA_FOTO));
+}
+
+async function fotosDelBot(env, cfg, convId, ahora) {
+  const { results } = await env.DB.prepare('SELECT fecha FROM enviados WHERE clienta = ? AND conv_id = ? AND fecha > ? AND texto LIKE ?')
+    .bind(cfg.id, convId, ahora - 7 * 24 * HORA, MARCA_FOTO + '%').all();
+  return results.map((x) => x.fecha);
 }
 
 async function revisarConversacion(env, cfg, token, c, est, ahora) {
   const msgs = await ghl.mensajes(token, c.id, cfg.canal, 60);
-  const lista = clasificar(msgs, await textosDelBot(env, cfg, c.id, ahora), cfg.textos_automaticos);
+  const lista = clasificar(msgs, await textosDelBot(env, cfg, c.id, ahora), cfg.textos_automaticos, await fotosDelBot(env, cfg, c.id, ahora));
   const a = analizar(lista);
   const nombre = c.fullName || c.contactName || '';
   let resultado = 'nada';
@@ -300,7 +308,7 @@ export async function procesarResultado(env, cuerpo) {
     return { ok: true, estado: 'bloqueado' };
   }
   const token = env[cfg.secreto_ghl];
-  const lista = clasificar(await ghl.mensajes(token, t.conv_id, cfg.canal, 60), await textosDelBot(env, cfg, t.conv_id, ahora), cfg.textos_automaticos);
+  const lista = clasificar(await ghl.mensajes(token, t.conv_id, cfg.canal, 60), await textosDelBot(env, cfg, t.conv_id, ahora), cfg.textos_automaticos, await fotosDelBot(env, cfg, t.conv_id, ahora));
   const a = analizar(lista);
   if (!a.pendiente || !a.ultimaPersona || a.ultimaPersona.id !== t.entrante_id) {
     // Llegó otro mensaje o alguien respondió mientras Claude escribía: la próxima vuelta lo toma con todo el chat.
@@ -328,10 +336,19 @@ export async function procesarResultado(env, cuerpo) {
     }
   }
 
-  for (const [i, texto] of rev.mensajes.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, 2500)); // en orden: si salen juntos llegan desordenados
-    await ghl.enviar(token, t.contact_id, texto, cfg.tipo_envio || 'IG');
-    await env.DB.prepare('INSERT INTO enviados (clienta, conv_id, texto, fecha) VALUES (?, ?, ?, ?)').bind(cfg.id, t.conv_id, texto, Date.now()).run();
+  let primero = true;
+  const pausa = async () => { if (!primero) await new Promise((r) => setTimeout(r, 2500)); primero = false; }; // en orden: si salen juntos llegan desordenados
+  for (const parte of rev.partes) {
+    if (parte.texto) {
+      await pausa();
+      await ghl.enviar(token, t.contact_id, parte.texto, cfg.tipo_envio || 'IG');
+      await env.DB.prepare('INSERT INTO enviados (clienta, conv_id, texto, fecha) VALUES (?, ?, ?, ?)').bind(cfg.id, t.conv_id, parte.texto, Date.now()).run();
+    }
+    for (const codigo of parte.fotos) {
+      await pausa();
+      await ghl.enviar(token, t.contact_id, '', cfg.tipo_envio || 'IG', [cfg.fotos[codigo][0]]);
+      await env.DB.prepare('INSERT INTO enviados (clienta, conv_id, texto, fecha) VALUES (?, ?, ?, ?)').bind(cfg.id, t.conv_id, MARCA_FOTO + codigo, Date.now()).run();
+    }
   }
   if (esHumano) {
     const motivo = rev.marca.slice(7).trim().toLowerCase();

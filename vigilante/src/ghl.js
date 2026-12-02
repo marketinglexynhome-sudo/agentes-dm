@@ -46,8 +46,11 @@ export async function contacto(token, contactId) {
 }
 
 // tipo: 'IG' (Instagram) o 'WhatsApp'.
-export async function enviar(token, contactId, texto, tipo = 'IG') {
-  return llamar(token, 'POST', '/conversations/messages', { cuerpo: { type: tipo, contactId, message: texto } });
+export async function enviar(token, contactId, texto, tipo = 'IG', adjuntos = []) {
+  const cuerpo = { type: tipo, contactId };
+  if (texto) cuerpo.message = texto;
+  if (adjuntos.length) cuerpo.attachments = adjuntos;
+  return llamar(token, 'POST', '/conversations/messages', { cuerpo });
 }
 
 // Citas del contacto. GHL las da en la hora de la subcuenta ("2026-12-03 16:00:00"), sin zona.
