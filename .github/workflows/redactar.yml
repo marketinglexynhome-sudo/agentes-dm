@@ -1,0 +1,43 @@
+name: redactar
+run-name: redactar ${{ inputs.clienta }}
+
+# Lo dispara el vigilante (Cloudflare) cada vez que hay un chat sin responder.
+on:
+  workflow_dispatch:
+    inputs:
+      trabajo_id:
+        description: Id del trabajo en el vigilante
+        required: true
+      clienta:
+        description: Carpeta de la clienta en clientas/
+        required: true
+      secreto_claude:
+        description: Nombre del secreto con la sesión de Claude de esta clienta
+        required: false
+        default: CLAUDE_CODE_OAUTH_TOKEN
+
+concurrency:
+  group: redactar-${{ inputs.trabajo_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  redactar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.327 --silent
+      - name: Redactar
+        run: node redactor/redactar.mjs
+        env:
+          TRABAJO_ID: ${{ inputs.trabajo_id }}
+          CLIENTA: ${{ inputs.clienta }}
+          VIGILANTE_URL: ${{ vars.VIGILANTE_URL }}
+          CLAVE_MOTOR: ${{ secrets.CLAVE_MOTOR }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets[inputs.secreto_claude] || secrets.CLAUDE_CODE_OAUTH_TOKEN }}

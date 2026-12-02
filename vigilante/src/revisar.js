@@ -1,0 +1,55 @@
+// Revisa lo que escribió Claude antes de que salga a Instagram. Si algo falla, no se envía.
+import { leerMarca } from './agenda.js';
+
+const SENALES_DE_RAZONAMIENTO = [
+  /\b(step \d|the person|the user|i should|we should|she wants|they want|give (the )?link)/i,
+  /\bpaso\s+\d/i,
+  /\b(razonamiento|mi análisis|nota interna|como asistente debo)\b/i,
+];
+// Frases normales en una respuesta en inglés. Solo cuentan como razonamiento si la clienta no responde en inglés.
+const SENALES_SI_NO_RESPONDE_EN_INGLES = /\b(she |i will|i'll|let me)/i;
+
+export function separar(borrador) {
+  let texto = (borrador || '').trim();
+  let marca = null;
+  const m = texto.match(/\[(HUMANO:[^\]]*|AGENDAR:[^\]]*|NO_RESPONDER)\]\s*$/i);
+  if (m) {
+    marca = m[1].trim();
+    texto = texto.slice(0, m.index).trim();
+  }
+  if (/^\[NO_RESPONDER\]$/i.test(texto)) { marca = 'NO_RESPONDER'; texto = ''; }
+  const mensajes = texto ? texto.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean) : [];
+  return { mensajes, marca };
+}
+
+export function revisar(borrador, cfg) {
+  const problemas = [];
+  const { mensajes, marca } = separar(borrador);
+  const todo = mensajes.join('\n');
+
+  if (!mensajes.length && !marca) problemas.push('respuesta vacía');
+  const agenda = leerMarca(marca, cfg);
+  if (agenda && agenda.error) problemas.push(agenda.error);
+  if (agenda && !agenda.error && !mensajes.length) problemas.push('agenda sin mensaje de confirmación');
+  if (mensajes.length > 3) problemas.push(`${mensajes.length} mensajes (máximo 3)`);
+  for (const t of mensajes) if (t.length > 650) problemas.push(`un mensaje de ${t.length} caracteres (máximo 650)`);
+  const senales = cfg.responde_ingles ? SENALES_DE_RAZONAMIENTO : [...SENALES_DE_RAZONAMIENTO, SENALES_SI_NO_RESPONDE_EN_INGLES];
+  for (const r of senales) if (r.test(todo)) { problemas.push(`parece razonamiento interno (${r})`); break; }
+  if (/\[[^\]]*\]/.test(todo)) problemas.push('quedó una marca entre corchetes dentro del mensaje');
+  if (/\*\*|^#+\s/m.test(todo)) problemas.push('formato de markdown');
+
+  // Enlaces: solo a los dominios de la clienta.
+  for (const url of todo.match(/https?:\/\/[^\s)]+/g) || []) {
+    const host = url.replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
+    if (!cfg.dominios_permitidos.some((d) => host === d || host.endsWith('.' + d))) problemas.push(`enlace no permitido: ${host}`);
+  }
+
+  // Precios: cada monto tiene que estar en el prompt de la clienta.
+  const montosPermitidos = new Set(cfg.montos_permitidos || []);
+  for (const monto of todo.match(/\$\s?\d[\d.,]*/g) || []) {
+    const limpio = monto.replace(/[^\d]/g, '');
+    if (!montosPermitidos.has(limpio)) problemas.push(`monto que no está en el prompt: ${monto}`);
+  }
+
+  return { mensajes, marca, problemas, agenda: agenda && !agenda.error ? agenda : null };
+}

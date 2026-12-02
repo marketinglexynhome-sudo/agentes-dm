@@ -1,0 +1,25 @@
+name = "vigilante-dm"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Cada minuto revisa los chats de todas las clientas activas.
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "agentes-dm"
+database_id = "16e1339a-151c-4601-bd68-ccae25fcb4f4"
+
+# Whisper para transcribir notas de voz.
+[ai]
+binding = "AI"
+
+[vars]
+GITHUB_REPO = "marketinglexynhome-sudo/agentes-dm"
+# Segundo seguro: aunque una clienta esté en modo "vivo", no sale nada a Instagram si esto no dice "si".
+PERMITIR_ENVIOS = "no"   # se cambia a "si" solo al pasar a vivo
+
+[observability]
+enabled = true

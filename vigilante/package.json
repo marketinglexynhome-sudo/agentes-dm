@@ -1,0 +1,16 @@
+{
+  "name": "vigilante-dm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "registrar": "node ../scripts/registrar.mjs",
+    "dev": "npm run registrar && XDG_CONFIG_HOME=$HOME/.config/agentes-dm wrangler dev --test-scheduled",
+    "base:local": "XDG_CONFIG_HOME=$HOME/.config/agentes-dm wrangler d1 execute agentes-dm --local --file schema.sql",
+    "base:nube": "XDG_CONFIG_HOME=$HOME/.config/agentes-dm wrangler d1 execute agentes-dm --remote --file schema.sql",
+    "deploy": "npm run registrar && XDG_CONFIG_HOME=$HOME/.config/agentes-dm wrangler deploy",
+    "login": "XDG_CONFIG_HOME=$HOME/.config/agentes-dm wrangler login"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

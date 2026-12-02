@@ -1,0 +1,27 @@
+{
+  "id": "CAMBIAR-id-en-minusculas",
+  "nombre_negocio": "CAMBIAR Nombre del negocio",
+  "nombre_agente": "CAMBIAR Nombre del agente",
+  "activa": false,
+  "modo": "sombra",
+  "ghl_location_id": "CAMBIAR id de la subcuenta de GHL",
+  "secreto_ghl": "GHL_TOKEN_CAMBIAR",
+  "secreto_claude": "CLAUDE_CODE_OAUTH_TOKEN",
+  "modelo": "opus",
+  "esfuerzo": "medium",
+  "zona_horaria": "America/Bogota",
+  "canal": "TYPE_INSTAGRAM",
+  "espera_segundos": 40,
+  "ventana_horas": 23.5,
+  "pausa_humano_horas": 12,
+  "alerta_minutos": 5,
+  "max_mensajes_chat": 30,
+  "dominios_permitidos": ["CAMBIAR-dominio.com"],
+  "etiquetas_excluir": ["humano:requerido", "no-cliente"],
+  "contactos_excluir": [],
+  "etiquetas_humano": {
+    "siempre": ["humano:requerido"],
+    "salud": ["salud:revisar"],
+    "no es cliente": ["no-cliente"]
+  }
+}
