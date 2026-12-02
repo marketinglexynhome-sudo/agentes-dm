@@ -63,6 +63,9 @@ export const CLIENTAS = {
         }
       }
     },
+    "vivo_contactos": [
+      "CT3Gacw7H5udNdf2utV3"
+    ],
     "fotos": {
       "948": [
         "https://files.leadconnectorhq.com/file/6b104791ab9c968c9c76ed7c/948-tienda-1.webp",

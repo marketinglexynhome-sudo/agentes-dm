@@ -137,6 +137,11 @@ async function vigilarClienta(env, cfg, ahora) {
   return r;
 }
 
+// Modo de un chat: el de la clienta, salvo los contactos de prueba en "vivo_contactos", que van en vivo.
+function modoDe(cfg, contactId) {
+  return cfg.modo === 'vivo' || (cfg.vivo_contactos || []).includes(contactId) ? 'vivo' : 'sombra';
+}
+
 function nombreDe(c) {
   return c.fullName || c.contactName || c.id;
 }
@@ -171,8 +176,8 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
 
   if (a.pendiente) {
     const edad = ahora - a.ultimaPersona.fecha;
-    const pausada = cfg.modo === 'vivo' && est && est.pausada_hasta > ahora;
-    const humanoActivo = cfg.modo === 'vivo' && ultimaSalidaEsDelEquipo(lista, ahora, cfg);
+    const pausada = modoDe(cfg, c.contactId) === 'vivo' && est && est.pausada_hasta > ahora;
+    const humanoActivo = modoDe(cfg, c.contactId) === 'vivo' && ultimaSalidaEsDelEquipo(lista, ahora, cfg);
     if (pausada || humanoActivo) {
       resultado = 'pausada';
     } else if (edad < cfg.espera_segundos * 1000) {
@@ -237,7 +242,7 @@ async function crearTrabajo(env, cfg, c, nombre, lista, entrante, ahora, intento
   const r = await env.DB.prepare(
     `INSERT OR IGNORE INTO trabajos (id, clienta, conv_id, contact_id, nombre, modo, estado, intentos, entrante_id, entrante_fecha, entrada, adjuntos, creado, actualizado)
      VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, cfg.id, c.id, c.contactId, nombre, cfg.modo, intentos, entrante.id, entrante.fecha, entrada, JSON.stringify(adjuntos), ahora, ahora).run();
+  ).bind(id, cfg.id, c.id, c.contactId, nombre, modoDe(cfg, c.contactId), intentos, entrante.id, entrante.fecha, entrada, JSON.stringify(adjuntos), ahora, ahora).run();
   if (!r.meta.changes) return null; // otra vuelta ya lo pidió
   await despachar(env, cfg, id);
   return id;
@@ -297,7 +302,7 @@ export async function procesarResultado(env, cuerpo) {
   const esHumano = rev.marca && rev.marca.toUpperCase().startsWith('HUMANO');
   const estadoFinal = rev.marca === 'NO_RESPONDER' ? 'sin_respuesta' : esHumano ? 'humano' : rev.agenda ? 'agendado' : 'enviado';
 
-  if (t.modo !== 'vivo' || cfg.modo !== 'vivo') {
+  if (t.modo !== 'vivo' || modoDe(cfg, t.contact_id) !== 'vivo') {
     await guardar({ ...base, estado: ['enviado', 'agendado'].includes(estadoFinal) ? 'sombra' : estadoFinal });
     return { ok: true, estado: 'sombra' };
   }

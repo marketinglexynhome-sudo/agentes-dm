@@ -19,7 +19,7 @@ binding = "AI"
 [vars]
 GITHUB_REPO = "marketinglexynhome-sudo/agentes-dm"
 # Segundo seguro: aunque una clienta esté en modo "vivo", no sale nada a Instagram si esto no dice "si".
-PERMITIR_ENVIOS = "no"   # se cambia a "si" solo al pasar a vivo
+PERMITIR_ENVIOS = "si"   # global; cada chat además tiene que estar en vivo (modo "vivo" o vivo_contactos)
 
 [observability]
 enabled = true
