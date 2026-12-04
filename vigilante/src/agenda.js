@@ -5,6 +5,13 @@ import * as ghl from './ghl.js';
 const DIA = 24 * 60 * 60 * 1000;
 const NOMBRES_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
+// Solo horas dentro del horario del showroom (config "agenda.horario"), aunque el calendario del CRM ofrezca otras.
+function dentroDelHorario(ag, nombreDia, hhmm) {
+  const rango = ag.horario && ag.horario[nombreDia];
+  if (!ag.horario) return true;
+  return !!rango && hhmm >= rango[0] && hhmm <= rango[1];
+}
+
 // Texto con los horarios libres que se le pasa a Claude junto al chat.
 export async function textoHorarios(token, cfg, ahora) {
   const ag = cfg.agenda;
@@ -14,12 +21,12 @@ export async function textoHorarios(token, cfg, ahora) {
     partes.push(`${tipo} (${cal.nombre}, ${cal.minutos} min):`);
     const lineas = Object.entries(dias).sort().map(([dia, slots]) => {
       // En punto primero, para no llenar el prompt de medias horas.
-      let horas = slots.map((s) => s.slice(11, 16));
+      const nombreDia = NOMBRES_DIA[new Date(`${dia}T12:00:00Z`).getUTCDay()];
+      let horas = slots.map((s) => s.slice(11, 16)).filter((h) => dentroDelHorario(ag, nombreDia, h));
       const enPunto = horas.filter((h) => h.endsWith(':00'));
       if (enPunto.length) horas = enPunto;
       horas = horas.slice(0, ag.max_horas_por_dia);
       if (!horas.length) return null;
-      const nombreDia = NOMBRES_DIA[new Date(`${dia}T12:00:00Z`).getUTCDay()];
       return `- ${nombreDia} ${dia}: ${horas.join(', ')}`;
     }).filter(Boolean);
     partes.push(lineas.length ? lineas.join('\n') : '- no hay horarios libres en los próximos días');
@@ -61,6 +68,8 @@ export async function agendar(token, cfg, contactId, a, ahora) {
   const dias = await ghl.horariosLibres(token, a.cal.id, ahora, ahora + (cfg.agenda.dias + 1) * DIA, cfg.zona_horaria);
   const inicio = (dias[dia] || []).find((s) => s.slice(0, 16) === `${dia}T${a.cuando.slice(11)}`);
   if (!inicio) throw new Error(`el horario ${a.cuando} (${a.tipo}) ya no está libre`);
+  const nombreDia = NOMBRES_DIA[new Date(`${dia}T12:00:00Z`).getUTCDay()];
+  if (!dentroDelHorario(cfg.agenda, nombreDia, a.cuando.slice(11))) throw new Error(`el horario ${a.cuando} está fuera del horario del showroom`);
   const partes = a.nombre.split(/\s+/);
   try {
     await ghl.actualizarContacto(token, contactId, { firstName: partes[0], lastName: partes.slice(1).join(' ') || undefined, phone: telefono(a.whatsapp) });

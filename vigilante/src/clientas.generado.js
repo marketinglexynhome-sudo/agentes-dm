@@ -61,6 +61,36 @@ export const CLIENTAS = {
           "nombre": "Asesoría por videollamada",
           "etiqueta": "cita:virtual"
         }
+      },
+      "horario": {
+        "lunes": [
+          "09:30",
+          "17:30"
+        ],
+        "martes": [
+          "09:30",
+          "17:30"
+        ],
+        "miércoles": [
+          "09:30",
+          "17:30"
+        ],
+        "jueves": [
+          "09:30",
+          "17:30"
+        ],
+        "viernes": [
+          "09:30",
+          "17:30"
+        ],
+        "sábado": [
+          "09:30",
+          "17:30"
+        ],
+        "domingo": [
+          "11:00",
+          "15:00"
+        ]
       }
     },
     "vivo_contactos": [
