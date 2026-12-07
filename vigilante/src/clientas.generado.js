@@ -5,7 +5,7 @@ export const CLIENTAS = {
     "nombre_negocio": "Lexyn Home",
     "nombre_agente": "Camila",
     "activa": true,
-    "modo": "sombra",
+    "modo": "vivo",
     "ghl_location_id": "NkjCRxfvgXNNyHY0VgbR",
     "secreto_ghl": "GHL_TOKEN_LEXYN",
     "secreto_claude": "CLAUDE_CODE_OAUTH_TOKEN",
@@ -95,6 +95,9 @@ export const CLIENTAS = {
     },
     "vivo_contactos": [
       "CT3Gacw7H5udNdf2utV3"
+    ],
+    "textos_automaticos": [
+      "Gracias por escribirnos, si quieres más información por favor déjanos tu número de contacto"
     ],
     "fotos": {
       "948": [
