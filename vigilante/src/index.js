@@ -11,6 +11,8 @@ import { textoHorarios, agendar } from './agenda.js';
 const MIN = 60 * 1000;
 const HORA = 60 * MIN;
 const MAX_CHATS_POR_VUELTA = 20;
+// Cloudflare gratis permite 50 consultas por vuelta: cada chat que genera respuesta usa unas 6.
+const MAX_TRABAJOS_POR_VUELTA = 5;
 
 export default {
   async scheduled(_evento, env, ctx) {
@@ -110,8 +112,9 @@ async function vigilarClienta(env, cfg, ahora) {
   const { results } = await env.DB.prepare('SELECT * FROM conversaciones WHERE clienta = ?').bind(cfg.id).all();
   const estados = new Map(results.map((r) => [r.conv_id, r]));
   const r = { revisados: 0, nuevos_trabajos: 0, esperando: 0 };
+  const vuelta = { trabajos: 0, horarios: null };
   for (const c of convs) {
-    if (r.revisados >= MAX_CHATS_POR_VUELTA) break;
+    if (r.revisados >= MAX_CHATS_POR_VUELTA || vuelta.trabajos >= MAX_TRABAJOS_POR_VUELTA) break;
     if (ahora - c.lastMessageDate > cfg.ventana_horas * HORA) continue;
     if (cfg.contactos_excluir.includes(c.contactId)) continue;
     // WhatsApp: solo los chats cuyo último mensaje es de WhatsApp (así no gasta llamadas en los de Instagram).
@@ -121,17 +124,19 @@ async function vigilarClienta(env, cfg, ahora) {
     r.revisados++;
     let res;
     try {
-      res = await revisarConversacion(env, cfg, token, c, est, ahora);
+      res = await revisarConversacion(env, cfg, token, c, est, ahora, vuelta);
     } catch (e) {
       // Un chat con problema no puede frenar a todos los demás.
       await evento(env, cfg.id, 'error', `chat ${nombreDe(c)}: ${e.message}`);
+      const reintentar = /subrequests/i.test(e.message) ? 1 : 0; // límite de Cloudflare: se revisa en la próxima vuelta
       await env.DB.prepare(
-        `INSERT INTO conversaciones (clienta, conv_id, contact_id, nombre, ultima_fecha, esperando, actualizado) VALUES (?, ?, ?, ?, ?, 0, ?)
-         ON CONFLICT (clienta, conv_id) DO UPDATE SET ultima_fecha = excluded.ultima_fecha, esperando = 0, actualizado = excluded.actualizado`,
-      ).bind(cfg.id, c.id, c.contactId, nombreDe(c), c.lastMessageDate, ahora).run();
+        `INSERT INTO conversaciones (clienta, conv_id, contact_id, nombre, ultima_fecha, esperando, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (clienta, conv_id) DO UPDATE SET ultima_fecha = excluded.ultima_fecha, esperando = excluded.esperando, actualizado = excluded.actualizado`,
+      ).bind(cfg.id, c.id, c.contactId, nombreDe(c), c.lastMessageDate, reintentar, ahora).run();
+      if (reintentar) break;
       continue;
     }
-    if (res === 'trabajo') r.nuevos_trabajos++;
+    if (res === 'trabajo') { r.nuevos_trabajos++; vuelta.trabajos++; }
     if (res === 'esperando') r.esperando++;
   }
   return r;
@@ -160,7 +165,7 @@ async function fotosDelBot(env, cfg, convId, ahora) {
   return results.map((x) => x.fecha);
 }
 
-async function revisarConversacion(env, cfg, token, c, est, ahora) {
+async function revisarConversacion(env, cfg, token, c, est, ahora, vuelta = { trabajos: 0, horarios: null }) {
   const msgs = await ghl.mensajes(token, c.id, cfg.canal, 60);
   const lista = clasificar(msgs, await textosDelBot(env, cfg, c.id, ahora), cfg.textos_automaticos, await fotosDelBot(env, cfg, c.id, ahora));
   const a = analizar(lista);
@@ -198,11 +203,7 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
         } else {
           let citas = cfg.incluir_citas ? await citasDe(token, cfg, c.contactId, ahora) : null;
           if (cfg.agenda) {
-            let horarios;
-            try { horarios = await textoHorarios(token, cfg, ahora); } catch {
-              horarios = 'HORARIOS LIBRES: no se pudieron consultar. No ofrezcas horas: dile que la asesora le confirma el horario por WhatsApp.';
-            }
-            citas = [citas, horarios].filter(Boolean).join('\n\n');
+            citas = [citas, await horariosDeLaVuelta(token, cfg, ahora, vuelta)].filter(Boolean).join('\n\n');
           }
           await crearTrabajo(env, cfg, c, nombre, lista, a.ultimaPersona, ahora, previo ? previo.intentos + 1 : 1, citas);
           resultado = 'trabajo';
@@ -210,7 +211,7 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
       }
     }
   } else if (cfg.seguimientos && a.ultimaPersona && modoDe(cfg, c.contactId) === 'vivo' && lista.length && lista[lista.length - 1].quien === 'bot') {
-    resultado = await seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora);
+    resultado = await seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora, vuelta);
     if (resultado === 'esperando_seguimiento') esperando = 1;
   }
 
@@ -223,6 +224,16 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
   return resultado;
 }
 
+// Los horarios libres se consultan una sola vez por vuelta del vigilante.
+async function horariosDeLaVuelta(token, cfg, ahora, vuelta) {
+  if (vuelta.horarios === null) {
+    try { vuelta.horarios = await textoHorarios(token, cfg, ahora); } catch {
+      vuelta.horarios = 'HORARIOS LIBRES: no se pudieron consultar. No ofrezcas horas: dile que la asesora le confirma el horario por WhatsApp.';
+    }
+  }
+  return vuelta.horarios;
+}
+
 // ---------------------------------------------------------------- seguimiento
 // Si la persona no responde el último mensaje de Camila, Camila retoma: a los cfg.seguimientos.minutos
 // (por ejemplo [15, 120]) contados desde su último mensaje, solo en cfg.seguimientos.horario y dentro
@@ -232,7 +243,7 @@ function horaLocal(cfg, ms) {
   return f.format(new Date(ms)); // "14:05"
 }
 
-async function seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora) {
+async function seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora, vuelta) {
   const plan = cfg.seguimientos.minutos || [];
   const { results } = await env.DB.prepare('SELECT entrante_id FROM trabajos WHERE clienta = ? AND conv_id = ? AND entrante_id LIKE ?')
     .bind(cfg.id, c.id, `${a.ultimaPersona.id}:seg%`).all();
@@ -252,7 +263,7 @@ async function seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora) {
   const minutos = Math.round((ahora - ultimoBot.fecha) / MIN);
   let nota = `SEGUIMIENTO ${hechos + 1}: la persona no ha respondido tu último mensaje (hace ${minutos} minutos). Sigue las reglas de SEGUIMIENTO.`;
   if (cfg.agenda) {
-    try { nota += '\n\n' + await textoHorarios(token, cfg, ahora); } catch { /* sin horarios */ }
+    nota += '\n\n' + await horariosDeLaVuelta(token, cfg, ahora, vuelta);
   }
   const citas = cfg.incluir_citas ? await citasDe(token, cfg, c.contactId, ahora) : null;
   const entrante = { id: `${a.ultimaPersona.id}:seg${hechos}`, fecha: a.ultimaPersona.fecha };
