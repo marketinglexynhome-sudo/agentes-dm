@@ -209,6 +209,9 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
         }
       }
     }
+  } else if (cfg.seguimientos && a.ultimaPersona && modoDe(cfg, c.contactId) === 'vivo' && lista.length && lista[lista.length - 1].quien === 'bot') {
+    resultado = await seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora);
+    if (resultado === 'esperando_seguimiento') esperando = 1;
   }
 
   await env.DB.prepare(
@@ -218,6 +221,43 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
        ultima_fecha = excluded.ultima_fecha, esperando = excluded.esperando, actualizado = excluded.actualizado`,
   ).bind(cfg.id, c.id, c.contactId, nombre, c.lastMessageDate, esperando, ahora).run();
   return resultado;
+}
+
+// ---------------------------------------------------------------- seguimiento
+// Si la persona no responde el último mensaje de Camila, Camila retoma: a los cfg.seguimientos.minutos
+// (por ejemplo [15, 120]) contados desde su último mensaje, solo en cfg.seguimientos.horario y dentro
+// de la ventana de Instagram. El trabajo usa entrante_id "<id del mensaje de la persona>:seg<n>".
+function horaLocal(cfg, ms) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: cfg.zona_horaria, hour: '2-digit', minute: '2-digit', hour12: false });
+  return f.format(new Date(ms)); // "14:05"
+}
+
+async function seguimiento(env, cfg, token, c, est, lista, a, nombre, ahora) {
+  const plan = cfg.seguimientos.minutos || [];
+  const { results } = await env.DB.prepare('SELECT entrante_id FROM trabajos WHERE clienta = ? AND conv_id = ? AND entrante_id LIKE ?')
+    .bind(cfg.id, c.id, `${a.ultimaPersona.id}:seg%`).all();
+  const hechos = new Set(results.map((r) => r.entrante_id.split(':seg')[1])).size;
+  if (hechos >= plan.length) return 'sin_mas_seguimientos';
+  const limite = a.ultimaPersona.fecha + cfg.ventana_horas * HORA - 10 * MIN;
+  if (ahora > limite) return 'fuera_de_ventana';
+  if (est && est.pausada_hasta > ahora) return 'pausada';
+  const ultimoBot = lista[lista.length - 1];
+  if (ahora - ultimoBot.fecha < plan[hechos] * MIN) return 'esperando_seguimiento';
+  const [desde, hasta] = cfg.seguimientos.horario || ['00:00', '23:59'];
+  const hora = horaLocal(cfg, ahora);
+  if (hora < desde || hora > hasta) return 'esperando_seguimiento';
+  const ct = await ghl.contacto(token, c.contactId);
+  const etiquetas = (ct.tags || []).map((x) => x.toLowerCase());
+  if (cfg.etiquetas_excluir.some((x) => etiquetas.includes(x.toLowerCase()))) return 'excluida';
+  const minutos = Math.round((ahora - ultimoBot.fecha) / MIN);
+  let nota = `SEGUIMIENTO ${hechos + 1}: la persona no ha respondido tu último mensaje (hace ${minutos} minutos). Sigue las reglas de SEGUIMIENTO.`;
+  if (cfg.agenda) {
+    try { nota += '\n\n' + await textoHorarios(token, cfg, ahora); } catch { /* sin horarios */ }
+  }
+  const citas = cfg.incluir_citas ? await citasDe(token, cfg, c.contactId, ahora) : null;
+  const entrante = { id: `${a.ultimaPersona.id}:seg${hechos}`, fecha: a.ultimaPersona.fecha };
+  await crearTrabajo(env, cfg, c, nombre, lista, entrante, ahora, 1, [nota, citas].filter(Boolean).join('\n\n'));
+  return 'trabajo';
 }
 
 // Si alguien del equipo escribió a mano hace poco, el bot no se mete en ese chat.
@@ -319,7 +359,13 @@ export async function procesarResultado(env, cuerpo) {
   const token = env[cfg.secreto_ghl];
   const lista = clasificar(await ghl.mensajes(token, t.conv_id, cfg.canal, 60), await textosDelBot(env, cfg, t.conv_id, ahora), cfg.textos_automaticos, await fotosDelBot(env, cfg, t.conv_id, ahora));
   const a = analizar(lista);
-  if (!a.pendiente || !a.ultimaPersona || a.ultimaPersona.id !== t.entrante_id) {
+  const esSeguimiento = String(t.entrante_id).includes(':seg');
+  const idBase = String(t.entrante_id).split(':seg')[0];
+  const ultimo = lista[lista.length - 1];
+  const vigente = esSeguimiento
+    ? !a.pendiente && a.ultimaPersona && a.ultimaPersona.id === idBase && ultimo && ultimo.quien === 'bot'
+    : a.pendiente && a.ultimaPersona && a.ultimaPersona.id === t.entrante_id;
+  if (!vigente) {
     // Llegó otro mensaje o alguien respondió mientras Claude escribía: la próxima vuelta lo toma con todo el chat.
     await guardar({ ...base, estado: 'descartado' });
     await env.DB.prepare('UPDATE conversaciones SET esperando = 1 WHERE clienta = ? AND conv_id = ?').bind(cfg.id, t.conv_id).run();

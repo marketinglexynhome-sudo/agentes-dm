@@ -99,6 +99,16 @@ export const CLIENTAS = {
     "textos_automaticos": [
       "Gracias por escribirnos, si quieres más información por favor déjanos tu número de contacto"
     ],
+    "seguimientos": {
+      "minutos": [
+        15,
+        120
+      ],
+      "horario": [
+        "08:00",
+        "21:00"
+      ]
+    },
     "fotos": {
       "45": [
         "https://files.leadconnectorhq.com/file/6b1225c93abd658855fbe41a/45-tienda-1.webp"
