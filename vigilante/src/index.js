@@ -186,7 +186,11 @@ async function revisarConversacion(env, cfg, token, c, est, ahora) {
     } else if (edad <= cfg.ventana_horas * HORA) {
       const previo = await env.DB.prepare('SELECT * FROM trabajos WHERE clienta = ? AND conv_id = ? AND entrante_id = ? ORDER BY creado DESC LIMIT 1')
         .bind(cfg.id, c.id, a.ultimaPersona.id).first();
-      if (!previo || (previo.estado === 'error' && previo.intentos < 2)) {
+      if (previo && previo.estado === 'error' && previo.intentos >= 3 && !previo.revision?.includes('sin respuesta tras 3 intentos')) {
+        await env.DB.prepare('UPDATE trabajos SET revision = ? WHERE id = ?').bind(JSON.stringify(['sin respuesta tras 3 intentos']), previo.id).run();
+        await evento(env, cfg.id, 'alerta', `${nombre || c.id}: Camila no pudo responder tras 3 intentos. Hay que contestarle a mano.`);
+      }
+      if (!previo || (previo.estado === 'error' && previo.intentos < 3)) {
         const ct = await ghl.contacto(token, c.contactId);
         const etiquetas = (ct.tags || []).map((x) => x.toLowerCase());
         if (cfg.etiquetas_excluir.some((x) => etiquetas.includes(x.toLowerCase()))) {
