@@ -355,7 +355,7 @@ export async function procesarResultado(env, cuerpo) {
     return { ok: true, estado: 'bloqueado', problemas: rev.problemas };
   }
   const esHumano = rev.marca && rev.marca.toUpperCase().startsWith('HUMANO');
-  const estadoFinal = rev.marca === 'NO_RESPONDER' ? 'sin_respuesta' : esHumano ? 'humano' : rev.agenda ? 'agendado' : 'enviado';
+  const estadoFinal = rev.marca === 'NO_RESPONDER' ? 'sin_respuesta' : rev.agenda ? 'agendado' : esHumano ? 'humano' : 'enviado';
 
   if (t.modo !== 'vivo' || modoDe(cfg, t.contact_id) !== 'vivo') {
     await guardar({ ...base, estado: ['enviado', 'agendado'].includes(estadoFinal) ? 'sombra' : estadoFinal });

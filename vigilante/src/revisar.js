@@ -11,15 +11,19 @@ const SENALES_SI_NO_RESPONDE_EN_INGLES = /\b(she |i will|i'll|let me)/i;
 
 export function separar(borrador) {
   let texto = (borrador || '').trim();
-  let marca = null;
-  const m = texto.match(/\[(HUMANO:[^\]]*|AGENDAR:[^\]]*|NO_RESPONDER)\]\s*$/i);
-  if (m) {
-    marca = m[1].trim();
+  // Una o varias marcas al final: [HUMANO: …], [AGENDAR: …] o [NO_RESPONDER]. Puede venir AGENDAR y HUMANO juntas.
+  const marcas = [];
+  for (;;) {
+    const m = texto.match(/\[(HUMANO:[^\]]*|AGENDAR:[^\]]*|NO_RESPONDER)\]\s*$/i);
+    if (!m) break;
+    marcas.unshift(m[1].trim());
     texto = texto.slice(0, m.index).trim();
   }
-  if (/^\[NO_RESPONDER\]$/i.test(texto)) { marca = 'NO_RESPONDER'; texto = ''; }
+  if (/^\[NO_RESPONDER\]$/i.test(texto)) { marcas.unshift('NO_RESPONDER'); texto = ''; }
+  // "marca" es la que decide el estado: HUMANO o NO_RESPONDER si hay; si no, AGENDAR.
+  const marca = marcas.find((x) => !/^AGENDAR/i.test(x)) || marcas[0] || null;
   const mensajes = texto ? texto.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean) : [];
-  return { mensajes, marca };
+  return { mensajes, marca, marcas };
 }
 
 // Saca las líneas [FOTO: código] de cada mensaje. Devuelve [{ texto, fotos: [código…] }].
@@ -49,7 +53,7 @@ export function montosDelChat(entrada) {
 
 export function revisar(borrador, cfg, montosExtra = []) {
   const problemas = [];
-  const { mensajes: crudos, marca } = separar(borrador);
+  const { mensajes: crudos, marca, marcas } = separar(borrador);
   const partes = sacarFotos(crudos);
   const mensajes = partes.map((p) => p.texto);
   const todo = mensajes.join('\n');
@@ -58,7 +62,7 @@ export function revisar(borrador, cfg, montosExtra = []) {
   for (const c of codigos) if (!cfg.fotos || !cfg.fotos[c]) problemas.push(`foto de un código sin foto real o que no existe: ${c}`);
 
   if (!mensajes.some(Boolean) && !codigos.length && !marca) problemas.push('respuesta vacía');
-  const agenda = leerMarca(marca, cfg);
+  const agenda = leerMarca(marcas.find((x) => /^AGENDAR/i.test(x)), cfg);
   if (agenda && agenda.error) problemas.push(agenda.error);
   if (agenda && !agenda.error && !mensajes.length) problemas.push('agenda sin mensaje de confirmación');
   if (mensajes.length > 3) problemas.push(`${mensajes.length} mensajes (máximo 3)`);
