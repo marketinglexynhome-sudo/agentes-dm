@@ -32,7 +32,20 @@ export function sacarFotos(mensajes) {
   });
 }
 
-export function revisar(borrador, cfg) {
+// Montos que escribió la persona en el chat ("$2.000.000", "2000000", "2 millones", "2,5 millones").
+// Camila puede repetirlos (por ejemplo, el presupuesto del cliente) sin que cuenten como inventados.
+export function montosDelChat(entrada) {
+  const montos = new Set();
+  for (const linea of (entrada || '').split('\n')) {
+    if (!/\] Persona: /.test(linea)) continue;
+    const t = linea.split('] Persona: ')[1] || '';
+    for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(millones|millón|millon|mill|m)\b/gi)) montos.add(String(Math.round(parseFloat(m[1].replace(',', '.')) * 1e6)));
+    for (const m of t.matchAll(/\$?\s?\d[\d.,']{3,}/g)) montos.add(m[0].replace(/[^\d]/g, ''));
+  }
+  return [...montos];
+}
+
+export function revisar(borrador, cfg, montosExtra = []) {
   const problemas = [];
   const { mensajes: crudos, marca } = separar(borrador);
   const partes = sacarFotos(crudos);
@@ -60,7 +73,7 @@ export function revisar(borrador, cfg) {
   }
 
   // Precios: cada monto tiene que estar en el prompt de la clienta.
-  const montosPermitidos = new Set(cfg.montos_permitidos || []);
+  const montosPermitidos = new Set([...(cfg.montos_permitidos || []), ...montosExtra]);
   for (const monto of todo.match(/\$\s?\d[\d.,]*/g) || []) {
     const limpio = monto.replace(/[^\d]/g, '');
     if (!montosPermitidos.has(limpio)) problemas.push(`monto que no está en el prompt: ${monto}`);

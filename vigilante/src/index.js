@@ -4,7 +4,7 @@
 import { CLIENTAS } from './clientas.generado.js';
 import * as ghl from './ghl.js';
 import { clasificar, analizar, armarEntrada, textoCitas } from './chat.js';
-import { revisar } from './revisar.js';
+import { revisar, montosDelChat } from './revisar.js';
 import { paginaSombra } from './pagina.js';
 import { textoHorarios, agendar } from './agenda.js';
 
@@ -340,7 +340,7 @@ export async function procesarResultado(env, cuerpo) {
     return { ok: false, estado: 'error' };
   }
 
-  const rev = revisar(cuerpo.borrador, cfg);
+  const rev = revisar(cuerpo.borrador, cfg, montosDelChat(t.entrada));
   const base = { borrador: cuerpo.borrador, mensajes: JSON.stringify(rev.mensajes), marca: rev.marca, revision: JSON.stringify(rev.problemas), costo: cuerpo.costo ?? null };
   if (rev.problemas.length) {
     if ((t.intentos || 1) < 2) {
