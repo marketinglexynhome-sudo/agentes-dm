@@ -40,7 +40,9 @@ export function montosDelChat(entrada) {
     if (!/\] Persona: /.test(linea)) continue;
     const t = linea.split('] Persona: ')[1] || '';
     for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(millones|millón|millon|mill|m)\b/gi)) montos.add(String(Math.round(parseFloat(m[1].replace(',', '.')) * 1e6)));
-    for (const m of t.matchAll(/\$?\s?\d[\d.,']{3,}/g)) montos.add(m[0].replace(/[^\d]/g, ''));
+    // Forma colombiana: "2’" o "2'" = 2 millones; "1’500" = 1.500.000.
+    for (const m of t.matchAll(/(\d{1,3})\s*[’']\s*(\d{3})?(?!\d)/g)) montos.add(String(Number(m[1]) * 1e6 + (m[2] ? Number(m[2]) * 1e3 : 0)));
+    for (const m of t.matchAll(/\$?\s?\d[\d.,]{3,}/g)) montos.add(m[0].replace(/[^\d]/g, ''));
   }
   return [...montos];
 }
