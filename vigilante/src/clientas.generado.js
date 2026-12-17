@@ -109,6 +109,14 @@ export const CLIENTAS = {
         "21:00"
       ]
     },
+    "reportes": {
+      "activo": true,
+      "destinatarios": [
+        "n4xjEDVwvvqVCjHziG3m",
+        "ewxC1VAJKInyT5LJurdv"
+      ],
+      "resumen_hora": "08:00"
+    },
     "fotos": {
       "45": [
         "https://files.leadconnectorhq.com/file/6b1225c93abd658855fbe41a/45-tienda-1.webp"

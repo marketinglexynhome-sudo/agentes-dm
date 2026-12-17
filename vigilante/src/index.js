@@ -7,6 +7,7 @@ import { clasificar, analizar, armarEntrada, textoCitas } from './chat.js';
 import { revisar, montosDelChat } from './revisar.js';
 import { paginaSombra } from './pagina.js';
 import { textoHorarios, agendar } from './agenda.js';
+import { avisarCita, avisarHumano, avisarProblema, resumenDiario } from './reportes.js';
 
 const MIN = 60 * 1000;
 const HORA = 60 * MIN;
@@ -95,6 +96,18 @@ export async function vigilar(env) {
   }
   for (const cfg of Object.values(CLIENTAS)) {
     if (!cfg.activa) continue;
+    const token = env[cfg.secreto_ghl];
+    if (token && cfg.reportes) {
+      try {
+        const { results: recientes } = await env.DB.prepare("SELECT COUNT(*) n FROM eventos WHERE clienta = ? AND texto LIKE '%no volvió de GitHub%' AND fecha > ?").bind(cfg.id, ahora - 30 * MIN).all();
+        if (recientes[0] && recientes[0].n >= 3) {
+          await avisarProblema(env, cfg, token, `En la última media hora, ${recientes[0].n} respuestas de Camila no se completaron a tiempo. Es posible que algunos clientes de Instagram estén esperando respuesta.`);
+        }
+        await resumenDiario(env, cfg, token, ahora);
+      } catch (e) {
+        await evento(env, cfg.id, 'error', `reportes: ${e.message}`);
+      }
+    }
     try {
       resumen[cfg.id] = await vigilarClienta(env, cfg, ahora);
     } catch (e) {
@@ -194,6 +207,7 @@ async function revisarConversacion(env, cfg, token, c, est, ahora, vuelta = { tr
       if (previo && previo.estado === 'error' && previo.intentos >= 3 && !previo.revision?.includes('sin respuesta tras 3 intentos')) {
         await env.DB.prepare('UPDATE trabajos SET revision = ? WHERE id = ?').bind(JSON.stringify(['sin respuesta tras 3 intentos']), previo.id).run();
         await evento(env, cfg.id, 'alerta', `${nombre || c.id}: Camila no pudo responder tras 3 intentos. Hay que contestarle a mano.`);
+        if (cfg.reportes) await avisarHumano(env, cfg, token, { nombre, motivo: 'Camila no logró responderle (falla técnica)', lista });
       }
       if (!previo || (previo.estado === 'error' && previo.intentos < 3)) {
         const ct = await ghl.contacto(token, c.contactId);
@@ -392,6 +406,7 @@ export async function procesarResultado(env, cuerpo) {
     try {
       await agendar(token, cfg, t.contact_id, rev.agenda, ahora);
       await evento(env, cfg.id, 'info', `${t.nombre}: cita ${rev.agenda.tipo} ${rev.agenda.cuando}`);
+      if (cfg.reportes) { try { await avisarCita(env, cfg, token, { nombre: t.nombre, agenda: rev.agenda, lista }); } catch { /* el aviso no frena la cita */ } }
     } catch (e) {
       await guardar({ ...base, estado: 'bloqueado', revision: JSON.stringify([`no se pudo agendar: ${e.message}`]) });
       try { await ghl.agregarEtiquetas(token, t.contact_id, cfg.etiquetas_humano.siempre); } catch { /* nada */ }
@@ -424,6 +439,7 @@ export async function procesarResultado(env, cuerpo) {
     await env.DB.prepare('UPDATE conversaciones SET pausada_hasta = ?, motivo_pausa = ? WHERE clienta = ? AND conv_id = ?')
       .bind(ahora + 30 * 24 * HORA, motivo, cfg.id, t.conv_id).run();
     await evento(env, cfg.id, 'alerta', `${t.nombre} pasa a una persona: ${motivo}`);
+    if (cfg.reportes && !/no es cliente/.test(motivo)) { try { await avisarHumano(env, cfg, token, { nombre: t.nombre, motivo, lista }); } catch { /* nada */ } }
   }
   await guardar({ ...base, estado: estadoFinal });
   return { ok: true, estado: estadoFinal };

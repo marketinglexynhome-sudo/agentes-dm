@@ -94,3 +94,9 @@ export async function actualizarContacto(token, contactId, campos) {
 export async function crearNota(token, contactId, texto) {
   return llamar(token, 'POST', `/contacts/${contactId}/notes`, { cuerpo: { body: texto }, version: '2021-07-28' });
 }
+
+// Citas de un calendario entre dos momentos (ms).
+export async function eventosCalendario(token, locationId, calendarId, desdeMs, hastaMs) {
+  const d = await llamar(token, 'GET', '/calendars/events', { query: { locationId, calendarId, startTime: desdeMs, endTime: hastaMs } });
+  return d.events || [];
+}

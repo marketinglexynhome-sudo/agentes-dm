@@ -106,5 +106,13 @@
       "08:00",
       "21:00"
     ]
+  },
+  "reportes": {
+    "activo": true,
+    "destinatarios": [
+      "n4xjEDVwvvqVCjHziG3m",
+      "ewxC1VAJKInyT5LJurdv"
+    ],
+    "resumen_hora": "08:00"
   }
 }
