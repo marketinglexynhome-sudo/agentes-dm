@@ -155,6 +155,11 @@ async function vigilarClienta(env, cfg, ahora) {
   return r;
 }
 
+// Los mensajes del cliente a partir del texto que se le pasó a Claude (para los avisos).
+function listaDesdeEntrada(entrada) {
+  return (entrada || '').split('\n').filter((l) => l.includes('] Persona: ')).map((l) => ({ quien: 'persona', texto: l.split('] Persona: ')[1] }));
+}
+
 // Modo de un chat: el de la clienta, salvo los contactos de prueba en "vivo_contactos", que van en vivo.
 function modoDe(cfg, contactId) {
   return cfg.modo === 'vivo' || (cfg.vivo_contactos || []).includes(contactId) ? 'vivo' : 'sombra';
@@ -207,7 +212,7 @@ async function revisarConversacion(env, cfg, token, c, est, ahora, vuelta = { tr
       if (previo && previo.estado === 'error' && previo.intentos >= 3 && !previo.revision?.includes('sin respuesta tras 3 intentos')) {
         await env.DB.prepare('UPDATE trabajos SET revision = ? WHERE id = ?').bind(JSON.stringify(['sin respuesta tras 3 intentos']), previo.id).run();
         await evento(env, cfg.id, 'alerta', `${nombre || c.id}: Camila no pudo responder tras 3 intentos. Hay que contestarle a mano.`);
-        if (cfg.reportes) await avisarHumano(env, cfg, token, { nombre, motivo: 'Camila no logró responderle (falla técnica)', lista });
+        if (cfg.reportes) await avisarHumano(env, cfg, token, { nombre, motivo: 'Camila no logró responderle (falla técnica)', lista, camilaSigue: true });
       }
       if (!previo || (previo.estado === 'error' && previo.intentos < 3)) {
         const ct = await ghl.contacto(token, c.contactId);
@@ -366,6 +371,9 @@ export async function procesarResultado(env, cuerpo) {
     }
     await guardar({ ...base, estado: 'bloqueado' });
     await evento(env, t.clienta, 'alerta', `Respuesta bloqueada para ${t.nombre}: ${rev.problemas.join('; ')}`);
+    if (cfg.reportes && t.modo === 'vivo') {
+      try { await avisarHumano(env, cfg, env[cfg.secreto_ghl], { nombre: t.nombre, motivo: 'Camila no logró escribir una respuesta segura para este cliente', lista: listaDesdeEntrada(t.entrada), camilaSigue: true }); } catch { /* nada */ }
+    }
     return { ok: true, estado: 'bloqueado', problemas: rev.problemas };
   }
   const esHumano = rev.marca && rev.marca.toUpperCase().startsWith('HUMANO');
@@ -413,6 +421,7 @@ export async function procesarResultado(env, cuerpo) {
       await env.DB.prepare('UPDATE conversaciones SET pausada_hasta = ?, motivo_pausa = ? WHERE clienta = ? AND conv_id = ?')
         .bind(ahora + 30 * 24 * HORA, 'no se pudo agendar', cfg.id, t.conv_id).run();
       await evento(env, cfg.id, 'alerta', `${t.nombre}: no se pudo agendar (${e.message}). Pasa a una persona.`);
+      if (cfg.reportes) { try { await avisarHumano(env, cfg, token, { nombre: t.nombre, motivo: `quería agendar (${rev.agenda.tipo}, ${rev.agenda.cuando}, WhatsApp ${rev.agenda.whatsapp}) pero no se pudo crear la cita: ${e.message}`, lista }); } catch { /* nada */ } }
       return { ok: false, estado: 'bloqueado' };
     }
   }

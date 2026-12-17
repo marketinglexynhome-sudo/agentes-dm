@@ -62,7 +62,7 @@ export async function avisarCita(env, cfg, token, { nombre, agenda, lista }) {
   await enviar(env, cfg, token, texto);
 }
 
-export async function avisarHumano(env, cfg, token, { nombre, motivo, lista }) {
+export async function avisarHumano(env, cfg, token, { nombre, motivo, lista, camilaSigue = false }) {
   const texto = [
     'Un cliente necesita la atención de una persona del equipo',
     '',
@@ -70,7 +70,9 @@ export async function avisarHumano(env, cfg, token, { nombre, motivo, lista }) {
     `Motivo: ${motivo}`,
     `Lo último que escribió: ${loQueBusca(lista, 3)}`,
     '',
-    'Camila ya no le responderá en ese chat. Le agradezco que alguien del equipo le escriba hoy desde Instagram. Muchas gracias.',
+    camilaSigue
+      ? 'El cliente se quedó sin respuesta. Le agradezco que alguien del equipo le escriba hoy desde Instagram. Muchas gracias.'
+      : 'Camila ya no le responderá en ese chat. Le agradezco que alguien del equipo le escriba hoy desde Instagram. Muchas gracias.',
   ].join('\n');
   await enviar(env, cfg, token, texto);
 }
