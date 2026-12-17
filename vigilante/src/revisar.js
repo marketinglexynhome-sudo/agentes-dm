@@ -5,6 +5,11 @@ const SENALES_DE_RAZONAMIENTO = [
   /\b(step \d|the person|the user|i should|we should|she wants|they want|give (the )?link)/i,
   /\bpaso\s+\d/i,
   /\b(razonamiento|mi análisis|nota interna|como asistente debo)\b/i,
+  // Notas internas que se colaron (2026-12-17): "Listo para agendar: …", "Listo no... avoid."
+  /\blisto para agendar\b/i,
+  /\bavoid\b/i,
+  /\bno\.\.\./i,
+  /\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}\b/,
 ];
 // Frases normales en una respuesta en inglés. Solo cuentan como razonamiento si la clienta no responde en inglés.
 const SENALES_SI_NO_RESPONDE_EN_INGLES = /\b(she |i will|i'll|let me)/i;

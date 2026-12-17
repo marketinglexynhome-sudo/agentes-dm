@@ -83,7 +83,7 @@ export async function horariosLibres(token, calendarioId, desdeMs, hastaMs, zona
 
 export async function crearCita(token, { calendarId, locationId, contactId, startTime, endTime, title }) {
   return llamar(token, 'POST', '/calendars/events/appointments', {
-    cuerpo: { calendarId, locationId, contactId, startTime, endTime, title, appointmentStatus: 'confirmed', toNotify: true },
+    cuerpo: { calendarId, locationId, contactId, startTime, endTime, title, appointmentStatus: 'confirmed', toNotify: false },
   });
 }
 
